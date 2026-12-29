@@ -124,14 +124,18 @@ where
         Ok(Vector::new(result_data))
     }
 
-    pub fn matrix_product(&self, other: &Matrix<F, COL, ROW>) -> Result<Matrix<F, COL, ROW>, &'static str> {
+    /// Multiplies a (ROW x COL) matrix by a (COL x OTHER_COL) matrix, which gives a (ROW x OTHER_COL) matrix.
+    pub fn matrix_product<const OTHER_COL: usize>(
+        &self,
+        other: &Matrix<F, OTHER_COL, COL>,
+    ) -> Result<Matrix<F, OTHER_COL, ROW>, &'static str> {
         if self.cols() != other.rows() {
             return Err("Matrix A columns must match Matrix B rows for multiplication");
         }
 
-        let mut result_data = [Vector::<F, COL>::zero(); ROW];
+        let mut result_data = [Vector::<F, OTHER_COL>::zero(); ROW];
         for i in 0..ROW {
-            for j in 0..COL {
+            for j in 0..OTHER_COL {
                 let mut sum = F::zero();
                 for k in 0..COL {
                     sum = sum + self.data[i].data[k] * other.data[k].data[j];
@@ -148,24 +152,35 @@ where
             return Err("Determinant is only defined for square matrices");
         }
 
+        Ok(self.leading_determinant(ROW))
+    }
+
+    /// Determinant of the top-left `size` x `size` block.
+    /// A minor is one row and one column smaller, but the Matrix type can't shrink,
+    /// so `size` says how much of it is in use.
+    fn leading_determinant(&self, size: usize) -> F {
+        if size == 1 {
+            return self.data[0].data[0];
+        }
+
         // For 2x2 matrix
-        if ROW == 2 {
+        if size == 2 {
             let a = self.data[0].data[0];
             let b = self.data[0].data[1];
             let c = self.data[1].data[0];
             let d = self.data[1].data[1];
-            return Ok(a * d - b * c);
+            return a * d - b * c;
         }
 
         // for larger matrix, we use Laplace expansion (recursive method)
         // We use Row-expansion for the first row (row 0)
         let mut det = F::zero();
-        for j in 0..COL {
+        for j in 0..size {
             let mut minor_data = [Vector::<F, COL>::zero(); ROW];
-            for i in 1..ROW {
+            for i in 1..size {
                 let mut minor_row = Vector::<F, COL>::zero();
                 let mut col_index = 0;
-                for k in 0..COL {
+                for k in 0..size {
                     if k == j {
                         continue;
                     }
@@ -176,9 +191,9 @@ where
             }
             let minor_matrix = Matrix::<F, COL, ROW>::new(minor_data);
             let sign = if j % 2 == 0 { F::one() } else { -F::one() };
-            det = det + sign * self.data[0].data[j] * minor_matrix.determinant()?;
+            det = det + sign * self.data[0].data[j] * minor_matrix.leading_determinant(size - 1);
         }
-        Ok(det)
+        det
     }
 }
 
@@ -373,5 +388,127 @@ mod tests {
             assert!((actual - expected).abs() < 1e-12);
         }
     }
-}
 
+    #[test]
+    fn from_fn_fills_the_matrix_row_by_row() {
+        let matrix = Matrix::<f64, 3, 2>::from_fn((3, 2), |index| index as f64);
+
+        assert_eq!(matrix.data[0].data, [0.0, 1.0, 2.0]);
+        assert_eq!(matrix.data[1].data, [3.0, 4.0, 5.0]);
+    }
+
+    #[test]
+    fn rectangular_add_subtract_and_scale_work_on_every_entry() {
+        let left = Matrix::<f64, 3, 2>::new([
+            Vector::new([1.0, 2.0, 3.0]),
+            Vector::new([4.0, 5.0, 6.0]),
+        ]);
+        let right = Matrix::<f64, 3, 2>::new([
+            Vector::new([10.0, 20.0, 30.0]),
+            Vector::new([40.0, 50.0, 60.0]),
+        ]);
+
+        let sum = left.add_matrix(&right).unwrap();
+        assert_eq!(sum.data[0].data, [11.0, 22.0, 33.0]);
+        assert_eq!(sum.data[1].data, [44.0, 55.0, 66.0]);
+
+        let difference = right.subtract_matrix(&left).unwrap();
+        assert_eq!(difference.data[0].data, [9.0, 18.0, 27.0]);
+        assert_eq!(difference.data[1].data, [36.0, 45.0, 54.0]);
+
+        let scaled = left.scale(-2.0);
+        assert_eq!(scaled.data[0].data, [-2.0, -4.0, -6.0]);
+        assert_eq!(scaled.data[1].data, [-8.0, -10.0, -12.0]);
+    }
+
+    #[test]
+    fn matrix_product_keeps_the_order_of_multiplication() {
+        let a = Matrix::<f64, 3, 3>::new([
+            Vector::new([1.0, 2.0, 0.0]),
+            Vector::new([0.0, 1.0, 3.0]),
+            Vector::new([2.0, 0.0, 1.0]),
+        ]);
+        let b = Matrix::<f64, 3, 3>::new([
+            Vector::new([1.0, 0.0, 2.0]),
+            Vector::new([0.0, 3.0, 1.0]),
+            Vector::new([1.0, 1.0, 0.0]),
+        ]);
+
+        let ab = a.matrix_product(&b).unwrap();
+        assert_eq!(ab.data[0].data, [1.0, 6.0, 4.0]);
+        assert_eq!(ab.data[1].data, [3.0, 6.0, 1.0]);
+        assert_eq!(ab.data[2].data, [3.0, 1.0, 4.0]);
+        assert_ne!(ab, b.matrix_product(&a).unwrap());
+    }
+
+    #[test]
+    fn determinant_rejects_a_matrix_that_is_not_square() {
+        let matrix = Matrix::<f64, 3, 2>::from_fn((3, 2), |index| index as f64);
+
+        assert!(matrix.determinant().is_err());
+    }
+
+    #[test]
+    fn determinant_of_larger_matrices_matches_hand_calculation() {
+        let three_by_three = Matrix::<f64, 3, 3>::new([
+            Vector::new([2.0, -1.0, 3.0]),
+            Vector::new([0.0, 4.0, 1.0]),
+            Vector::new([5.0, 2.0, -2.0]),
+        ]);
+        // 2(-8 - 2) + 1(0 - 5) + 3(0 - 20) = -85
+        assert_eq!(three_by_three.determinant(), Ok(-85.0));
+
+        let four_by_four = Matrix::<f64, 4, 4>::new([
+            Vector::new([1.0, 2.0, 0.0, 1.0]),
+            Vector::new([0.0, 3.0, 1.0, 0.0]),
+            Vector::new([2.0, 0.0, 1.0, 4.0]),
+            Vector::new([1.0, 1.0, 0.0, 2.0]),
+        ]);
+        assert_eq!(four_by_four.determinant(), Ok(5.0));
+    }
+
+    #[test]
+    fn determinant_of_a_single_entry_is_that_entry() {
+        let matrix = Matrix::<f64, 1, 1>::new([Vector::new([-7.0])]);
+
+        assert_eq!(matrix.determinant(), Ok(-7.0));
+    }
+
+    #[test]
+    fn determinant_is_zero_when_rows_depend_on_each_other() {
+        // The third row is twice the second minus the first
+        let matrix = Matrix::<f64, 3, 3>::new([
+            Vector::new([1.0, 2.0, 3.0]),
+            Vector::new([4.0, 5.0, 6.0]),
+            Vector::new([7.0, 8.0, 9.0]),
+        ]);
+
+        assert_eq!(matrix.determinant(), Ok(0.0));
+    }
+
+    #[test]
+    fn rectangular_matrix_product_matches_hand_calculation() {
+        let a = Matrix::<f64, 3, 2>::new([
+            Vector::new([1.0, 2.0, 3.0]),
+            Vector::new([4.0, 5.0, 6.0]),
+        ]);
+        let b = Matrix::<f64, 2, 3>::new([
+            Vector::new([7.0, 8.0]),
+            Vector::new([9.0, 10.0]),
+            Vector::new([11.0, 12.0]),
+        ]);
+
+        // (2 x 3) times (3 x 2) gives 2 x 2
+        let ab = a.matrix_product(&b).unwrap();
+        assert_eq!(ab.shape(), (2, 2));
+        assert_eq!(ab.data[0].data, [58.0, 64.0]);
+        assert_eq!(ab.data[1].data, [139.0, 154.0]);
+
+        // (3 x 2) times (2 x 3) gives 3 x 3
+        let ba = b.matrix_product(&a).unwrap();
+        assert_eq!(ba.shape(), (3, 3));
+        assert_eq!(ba.data[0].data, [39.0, 54.0, 69.0]);
+        assert_eq!(ba.data[1].data, [49.0, 68.0, 87.0]);
+        assert_eq!(ba.data[2].data, [59.0, 82.0, 105.0]);
+    }
+}

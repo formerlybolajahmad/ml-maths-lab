@@ -205,4 +205,15 @@ mod tests {
         assert_eq!(vector.sum(), 4.0);
         assert_eq!(vector.scale(-1.0), Vector::new([-4.0]));
     }
+
+    #[test]
+    fn one_returns_a_vector_of_ones() {
+        assert_eq!(Vector::<f64, 3>::one(), Vector::new([1.0, 1.0, 1.0]));
+    }
+
+    #[test]
+    fn l1_norm_sums_absolute_values() {
+        assert_eq!(Vector::new([3.0, -4.0, 0.5]).l1_norm(), 7.5);
+        assert_eq!(Vector::<f64, 3>::zero().l1_norm(), 0.0);
+    }
 }
