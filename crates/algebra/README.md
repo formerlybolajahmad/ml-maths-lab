@@ -54,3 +54,4 @@ The standard used today is IEEE-754, from the Institute of Electrical and Electr
 - Precision, `p`: how many significant digits are kept.
 
 The base starts from 2, with `β = 2`, you get a binary floating point, the standars computers use, since all data are already stored as *0s and 1s*
+

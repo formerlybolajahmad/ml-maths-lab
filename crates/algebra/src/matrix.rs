@@ -20,6 +20,20 @@ where
         }
     }
 
+    pub fn from_fn(dimension: (usize, usize), f: impl Fn(usize) -> F) -> Self {
+        assert!(
+            dimension.0 <= COL && dimension.1 <= ROW,
+            "Dimension exceeds the maximum size of the Matrix."
+        );
+
+        Self {
+            data: std::array::from_fn(|row| {
+                Vector::new(std::array::from_fn(|col| f(row * COL + col)))
+            }),
+            _phantom: std::marker::PhantomData,
+        }
+    }
+
     pub fn ijth(&self, row: usize, col: usize) -> Option<&F> {
         self.data.get(row).and_then(|vector| vector.get(col))
     }

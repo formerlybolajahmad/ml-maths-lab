@@ -38,6 +38,7 @@ pub trait FloatLayout: Copy + Sized + Sum + PartialOrd + Neg<Output = Self> + Su
     const BIAS: i32 = (1 << (Self::EXPONENT_BITS - 1)) - 1;
 
     fn to_u128_bits(&self) -> u128;
+    fn to_f32(&self) -> f32;
     fn zero() -> Self;
     fn one() -> Self;
     fn sqrt(self) -> Self;
@@ -70,6 +71,10 @@ impl FloatLayout for f32 {
     fn sqrt(self) -> Self {
         self.sqrt()
     }
+
+    fn to_f32(&self) -> f32 {
+        *self
+    }
 }
 
 impl FloatLayout for f64 {
@@ -91,6 +96,10 @@ impl FloatLayout for f64 {
 
     fn sqrt(self) -> Self {
         self.sqrt()
+    }
+
+    fn to_f32(&self) -> f32 {
+        *self as f32
     }
 }
 

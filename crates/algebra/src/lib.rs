@@ -5,7 +5,7 @@
 /// In code this could be represented as [a, b, c], ignoring the vector components.
 use numerics::{FloatLayout};
 
-mod matrix;
+pub mod matrix;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Vector<F: FloatLayout + Sized, const SIZE: usize> {
@@ -26,6 +26,10 @@ where F: FloatLayout + Sized {
         Self { data: std::array::from_fn(f) }
     }
 
+    pub fn data(&self) -> [F; SIZE] {
+        self.data
+    }
+
     pub fn get(&self, index: usize) -> Option<&F> {
         self.data.get(index)
     }
@@ -43,6 +47,10 @@ where F: FloatLayout + Sized {
 
     pub fn zero() -> Self {
         Self { data: [F::zero(); SIZE] }
+    }
+
+    pub fn one() -> Self {
+        Self { data: [F::one(); SIZE] }
     }
 
     pub fn dot_product(&self, other: &Self) -> F {
