@@ -2,7 +2,7 @@ use numerics::{Float, FloatLayout};
 use rand::prelude::*;
 use rand_core::{Rng, SeedableRng};
 use rand::rngs::StdRng;
-use crate::Call;
+use crate::{BIAS, Call, WEIGHTS};
 
 pub fn generate_seeded_calls<T: FloatLayout>(count: usize, seed: usize) -> Vec<Call<T>> {
  // Generate the SeedableRng
@@ -17,10 +17,13 @@ pub fn generate_seeded_calls<T: FloatLayout>(count: usize, seed: usize) -> Vec<C
         let busy = step_rng.random_range(-200..200) as f32 / 100.0;
         let size = step_rng.random_range(-200..200) as f32 / 100.0;
 
-        let chance = if step_rng.random_bool(0.5) {
-            0.0
-        } else { 
+        // score = w1x1 + w2x2 + BIAS
+        let score = WEIGHTS[0] * busy + WEIGHTS[1] * size + BIAS;
+        let chance = 1.0 / (1.0 + f64::from(-score).exp());
+        let chance = if step_rng.random_bool(chance) {
             1.0
+        } else { 
+            0.0
         };
 
         let call: Call<T> = Call::new(busy, size, chance);
